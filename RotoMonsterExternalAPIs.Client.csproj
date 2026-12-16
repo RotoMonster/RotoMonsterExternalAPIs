@@ -12,10 +12,4 @@
     <PackageReference Include="TimeZoneConverter" Version="7.2.0" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Remove="RotoMonsterFantrax.API\**" />
-    <EmbeddedResource Remove="RotoMonsterFantrax.API\**" />
-    <None Remove="RotoMonsterFantrax.API\**" />
-  </ItemGroup>
-
 </Project>
