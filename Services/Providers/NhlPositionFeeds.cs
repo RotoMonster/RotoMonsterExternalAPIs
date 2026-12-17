@@ -224,8 +224,21 @@ namespace RotoMonsterExternalAPIs.Client.Services.Providers
             }
         }
 
+        public RotoMonsterExternalAPIs.Client.Services.Fantrax.RotoMonsterFantraxClient Fantrax { get; set; }
+
+
         private async Task<HttpText> GetAsync(string url, string espnFilter)
         {
+
+            if (Fantrax != null && new Uri(url).Host.EndsWith("fantrax.com", StringComparison.OrdinalIgnoreCase))
+
+            {
+
+                try { return new HttpText { Body = await Fantrax.GetAsync(url).ConfigureAwait(false) }; }
+
+                catch (Exception ex) { return new HttpText { Error = "fantrax.rotomonster.com: " + ex.Message }; }
+
+            }
             try
             {
                 using (var request = new HttpRequestMessage(HttpMethod.Get, url))
