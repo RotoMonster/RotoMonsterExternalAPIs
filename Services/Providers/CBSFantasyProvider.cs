@@ -33,7 +33,7 @@ namespace RotoMonsterExternalAPIs.Client.Services.Providers
         /// told apart from a real page.
         /// </summary>
         private static readonly HttpClient Http = new HttpClient(
-            new HttpClientHandler { AllowAutoRedirect = false });
+            new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
         /// <summary>
         /// CBS's own word for the sport, used both to pick the right block out
@@ -62,8 +62,15 @@ namespace RotoMonsterExternalAPIs.Client.Services.Providers
                 return BaseResult.Failure<GetProviderLeaguesResult>("A CBS PID is required.");
 
             var response = await Get(LeagueListUrl, userKey).ConfigureAwait(false);
-            if (!response.Ok)
+            if (!response.Ok && (response.Error ?? "").IndexOf("empty", StringComparison.OrdinalIgnoreCase) < 0)
                 return BaseResult.Failure<GetProviderLeaguesResult>(response.Error);
+
+            if ((response.Body ?? "").IndexOf("sports-order", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                var expired = BaseResult.Failure<GetProviderLeaguesResult>("CBS didn't recognize this PID. It has probably expired. Please reconnect CBS with a fresh PID.");
+                expired.NeedsReauthorization = true;
+                return expired;
+            }
 
             var result = new GetProviderLeaguesResult { Success = true };
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
