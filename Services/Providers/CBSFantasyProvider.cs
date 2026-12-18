@@ -26,7 +26,7 @@ namespace RotoMonsterExternalAPIs.Client.Services.Providers
     /// </summary>
     public class CBSFantasyProvider : IFantasyProvider
     {
-        private const string LeagueListUrl = "https://www.cbssports.com/api/watch/user?pid=";
+        private const string LeagueListUrl = "https://www.cbssports.com/my-teams/content/xhr/";
 
         /// <summary>
         /// Redirects are followed by hand so a bounce to the login page can be
@@ -61,56 +61,36 @@ namespace RotoMonsterExternalAPIs.Client.Services.Providers
             if (string.IsNullOrEmpty(userKey))
                 return BaseResult.Failure<GetProviderLeaguesResult>("A CBS PID is required.");
 
-            // This endpoint takes the pid in the query string rather than as a
-            // cookie, and needs no other authentication at all.
-            var response = await Get(LeagueListUrl + userKey, null).ConfigureAwait(false);
+            var response = await Get(LeagueListUrl, userKey).ConfigureAwait(false);
             if (!response.Ok)
                 return BaseResult.Failure<GetProviderLeaguesResult>(response.Error);
 
-            JsonElement root;
-            if (!TryParse(response.Body, out root))
-                return BaseResult.Failure<GetProviderLeaguesResult>("CBS returned a response we could not read.");
-
             var result = new GetProviderLeaguesResult { Success = true };
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var sportHost = "." + _sport + ".cbssports.com";
 
-            var user = Prop(Prop(root, "data"), "UserByPid");
-            var spoes = Prop(user, "spoes");
-
-            if (spoes.ValueKind != JsonValueKind.Array)
-                return result;
-
-            foreach (var block in spoes.EnumerateArray())
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(response.Body ?? "", "<li id=\"item_[^\"]*\">(.*?)</li>", System.Text.RegularExpressions.RegexOptions.Singleline))
             {
-                if (!string.Equals(Str(block, "category"), _sport, StringComparison.OrdinalIgnoreCase))
-                    continue;
+                var block = m.Groups[1].Value;
+                var href = System.Text.RegularExpressions.Regex.Match(block, "href=\"https?://([^\"/]+)");
+                if (!href.Success) continue;
+                var host = href.Groups[1].Value;
+                if (!host.EndsWith(sportHost, StringComparison.OrdinalIgnoreCase)) continue;
 
-                var teams = Prop(block, "teams");
-                if (teams.ValueKind != JsonValueKind.Array) continue;
+                var url = "https://" + host;
+                if (!IsLeagueUrl(url)) continue;
+                var leagueId = LeagueIdFromUrl(url);
+                if (string.IsNullOrEmpty(leagueId) || !seen.Add(leagueId)) continue;
 
-                foreach (var team in teams.EnumerateArray())
+                var names = System.Text.RegularExpressions.Regex.Match(block, "<span class=\"my-teams-eyebrow\">(.*?)</span>\\s*<span>(.*?)</span>", System.Text.RegularExpressions.RegexOptions.Singleline);
+
+                result.Leagues.Add(new ProviderLeague
                 {
-                    var url = Str(team, "url");
-                    if (!IsLeagueUrl(url)) continue;
-
-                    var leagueId = LeagueIdFromUrl(url);
-                    if (string.IsNullOrEmpty(leagueId)) continue;
-
-                    result.Leagues.Add(new ProviderLeague
-                    {
-                        LeagueId = leagueId,
-
-                        // Reads backwards but is right: CBS puts the league
-                        // name in title and the user's team name in
-                        // description.
-                        Title = Str(team, "title"),
-                        MyTeamTitle = Str(team, "description"),
-
-                        // CBS does not say which season a league belongs to,
-                        // so every league the user has ever had comes back
-                        // together. Left empty rather than guessed at.
-                        SeasonKey = ""
-                    });
-                }
+                    LeagueId = leagueId,
+                    Title = System.Net.WebUtility.HtmlDecode(names.Groups[1].Value.Trim()),
+                    MyTeamTitle = System.Net.WebUtility.HtmlDecode(names.Groups[2].Value.Trim()),
+                    SeasonKey = ""
+                });
             }
 
             return result;
@@ -293,6 +273,7 @@ namespace RotoMonsterExternalAPIs.Client.Services.Providers
                         // Deliberately not encoded. An encoded pid is rejected
                         // and the request lands on the login page instead.
                         request.Headers.Add("Cookie", "pid=" + pid);
+                        if (url.IndexOf("/my-teams/content/xhr", StringComparison.OrdinalIgnoreCase) >= 0) request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
                     }
 
                     using (var response = await Http.SendAsync(request).ConfigureAwait(false))
