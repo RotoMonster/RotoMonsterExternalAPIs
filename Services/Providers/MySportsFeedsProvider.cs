@@ -266,6 +266,20 @@ namespace RotoMonsterExternalAPIs.Client.Services.Providers
                             && team.ValueKind != JsonValueKind.Null)
                             player.TeamCode = ReadString(team, "abbreviation");
 
+                        JsonElement mappings;
+                        if (p.TryGetProperty("externalMappings", out mappings)
+                            && mappings.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var m in mappings.EnumerateArray())
+                            {
+                                if (!string.Equals(ReadString(m, "source"), "Yahoo", System.StringComparison.OrdinalIgnoreCase)) continue;
+                                var yid = ReadString(m, "id") ?? "";
+                                var dot = yid.LastIndexOf('.');
+                                player.YahooId = dot >= 0 ? yid.Substring(dot + 1) : yid;
+                                break;
+                            }
+                        }
+
                         JsonElement drafted;
                         if (p.TryGetProperty("drafted", out drafted)
                             && drafted.ValueKind != JsonValueKind.Null)

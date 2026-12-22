@@ -26,6 +26,8 @@ namespace RotoMonsterExternalAPIs.Client.Models.Providers
         /// <summary>Their roster status, e.g. ROSTER or UNDRAFTED.</summary>
         public string RosterStatus { get; set; }
 
+        public string YahooId { get; set; }
+
         /// <summary>
         /// Null when healthy. Comes off the same roster pull rather than a
         /// separate feed, which is why injuries do not need their own call.
